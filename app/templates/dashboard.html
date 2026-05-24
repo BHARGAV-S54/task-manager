@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>My Tasks</h2>
+
+<form method="POST" action="{{ url_for('tasks.add_task') }}" class="task-form">
+  <div class="form-row">
+    <input type="text" name="title" placeholder="Task title" required>
+    <input type="text" name="description" placeholder="Description">
+    <select name="priority">
+      <option value="Low">Low</option>
+      <option value="Medium" selected>Medium</option>
+      <option value="High">High</option>
+    </select>
+    <button type="submit" class="btn">Add Task</button>
+  </div>
+</form>
+
+<table class="task-table">
+  <thead>
+    <tr>
+      <th>Title</th>
+      <th>Description</th>
+      <th>Priority</th>
+      <th>Status</th>
+      <th>Created</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody id="task-list">
+  </tbody>
+</table>
+
+<script>
+  const socket = io();
+
+  function loadTasks() {
+    fetch('/api/tasks')
+      .then(r => r.json())
+      .then(tasks => {
+        const tbody = document.getElementById('task-list');
+        tbody.innerHTML = '';
+        tasks.forEach(t => {
+          const tr = document.createElement('tr');
+          tr.dataset.id = t.id;
+          tr.innerHTML = `
+            <td>${esc(t.title)}</td>
+            <td>${esc(t.description)}</td>
+            <td><span class="priority ${t.priority.toLowerCase()}">${esc(t.priority)}</span></td>
+            <td>${esc(t.status)}</td>
+            <td>${new Date(t.created_at).toLocaleDateString()}</td>
+            <td class="actions">
+              ${t.status !== 'Done' ? `<button onclick="completeTask(${t.id})" class="btn-sm btn-complete">Complete</button>` : ''}
+              <button onclick="editTask(${t.id})" class="btn-sm">Edit</button>
+              <form method="POST" action="/tasks/${t.id}/delete" style="display:inline">
+                <button type="submit" class="btn-sm btn-danger">Delete</button>
+              </form>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      });
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s || '';
+    return d.innerHTML;
+  }
+
+  function editTask(id) {
+    const row = document.querySelector(`tr[data-id="${id}"]`);
+    const title = row.cells[0].textContent;
+    const desc = row.cells[1].textContent;
+    const priority = row.cells[2].textContent.trim();
+    const status = row.cells[3].textContent.trim();
+
+    row.innerHTML = `
+      <td><input type="text" id="edit-title-${id}" value="${esc(title)}" required></td>
+      <td><input type="text" id="edit-desc-${id}" value="${esc(desc)}"></td>
+      <td>
+        <select id="edit-priority-${id}">
+          ${['Low','Medium','High'].map(p =>
+            `<option value="${p}" ${p===priority?'selected':''}>${p}</option>`
+          ).join('')}
+        </select>
+      </td>
+      <td>
+        <select id="edit-status-${id}">
+          ${['Pending','In Progress','Done'].map(s =>
+            `<option value="${s}" ${s===status?'selected':''}>${s}</option>`
+          ).join('')}
+        </select>
+      </td>
+      <td></td>
+      <td class="actions">
+        <button onclick="saveEdit(${id})" class="btn-sm">Save</button>
+        <button onclick="loadTasks()" class="btn-sm">Cancel</button>
+      </td>
+    `;
+  }
+
+  function saveEdit(id) {
+    const title = document.getElementById(`edit-title-${id}`).value;
+    const description = document.getElementById(`edit-desc-${id}`).value;
+    const priority = document.getElementById(`edit-priority-${id}`).value;
+    const status = document.getElementById(`edit-status-${id}`).value;
+    fetch(`/api/tasks/${id}`, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title, description, priority, status})
+    }).then(() => loadTasks());
+  }
+
+  function completeTask(id) {
+    fetch(`/api/tasks/${id}`, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({status: 'Done'})
+    }).then(() => loadTasks());
+  }
+
+  // WebSocket live updates
+  socket.on('task_created', () => loadTasks());
+  socket.on('task_updated', () => loadTasks());
+  socket.on('task_deleted', () => loadTasks());
+
+  loadTasks();
+</script>
+{% endblock %}

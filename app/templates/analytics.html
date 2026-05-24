@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Analytics</h2>
+
+<div class="stats-grid" id="stats-grid">
+  <div class="stat-card"><h3>Total Tasks</h3><p id="stat-total">-</p></div>
+  <div class="stat-card"><h3>Completed</h3><p id="stat-completed">-</p></div>
+  <div class="stat-card"><h3>Pending</h3><p id="stat-pending">-</p></div>
+  <div class="stat-card"><h3>In Progress</h3><p id="stat-progress">-</p></div>
+  <div class="stat-card highlight"><h3>Completion %</h3><p id="stat-pct">-</p></div>
+</div>
+
+<h3>Priority Distribution</h3>
+<ul id="priority-list" class="priority-list"></ul>
+
+<h3>Tasks Per Day</h3>
+<table class="task-table" id="per-day-table">
+  <thead><tr><th>Date</th><th>Tasks Created</th></tr></thead>
+  <tbody id="per-day-body"></tbody>
+</table>
+
+<script>
+  fetch('/analytics/data')
+    .then(r => r.json())
+    .then(d => {
+      document.getElementById('stat-total').textContent = d.total;
+      document.getElementById('stat-completed').textContent = d.completed;
+      document.getElementById('stat-pending').textContent = d.pending;
+      document.getElementById('stat-progress').textContent = d.in_progress;
+      document.getElementById('stat-pct').textContent = d.completion_pct + '%';
+
+      const pl = document.getElementById('priority-list');
+      pl.innerHTML = '';
+      for (const [k, v] of Object.entries(d.priority_distribution)) {
+        const li = document.createElement('li');
+        li.textContent = `${k}: ${v}`;
+        pl.appendChild(li);
+      }
+
+      const tbody = document.getElementById('per-day-body');
+      tbody.innerHTML = '';
+      d.tasks_per_day.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${row.date}</td><td>${row.count}</td>`;
+        tbody.appendChild(tr);
+      });
+    });
+</script>
+{% endblock %}
